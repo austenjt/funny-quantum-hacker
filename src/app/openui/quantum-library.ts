@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { DecimalPipe, PercentPipe } from '@angular/common';
 import { RenderNode, createLibrary, defineComponent } from '@openuidev/angular-lang';
 import { z } from 'zod/v4';
 import { SimulationService } from '../sim/simulation.service';
+import { rollFailures } from '../sim/qubit-failures';
 
 /*
  * The dashboard's building blocks, defined as an OpenUI component library. The page describes
@@ -130,8 +131,13 @@ const nodeSchema = z.object({
       <div class="qubits">{{ props().physicalQubits | number }} <small>qubits</small></div>
       <div class="logical">{{ props().logicalQubits }} logical</div>
       <div class="lattice" aria-hidden="true">
-        @for (c of cells; track c) {
-          <span [style.animation-delay.ms]="c.delay" [style.animation-duration.ms]="c.dur"></span>
+        @for (c of cells; track c.i) {
+          <span
+            [class.on]="c.i < lit()"
+            [class.bad]="failed()[c.i]"
+            [style.animation-delay.ms]="c.delay"
+            [style.animation-duration.ms]="c.dur"
+          ></span>
         }
       </div>
       <div class="bar"><div class="fill" [style.width.%]="pct()"></div></div>
@@ -155,13 +161,15 @@ const nodeSchema = z.object({
     .logical { text-align: center; font-size: .7rem; color: var(--muted); margin-bottom: .4rem; }
     .lattice { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; margin-bottom: .5rem; }
     .lattice span { aspect-ratio: 1; border-radius: 50%; background: #1d2a44; }
-    .busy .lattice span { animation-name: flick; animation-iteration-count: infinite; }
-    .done .lattice span { background: var(--ok); opacity: .6; }
+    .lattice span.on { background: #2b5f7a; }
+    .busy .lattice span.on { animation-name: flick; animation-iteration-count: infinite; }
+    .done .lattice span.on { background: var(--ok); opacity: .6; }
+    .node .lattice span.on.bad { background: #ef4444; box-shadow: 0 0 5px #ef4444; animation: none; opacity: 1; }
     .bar { height: 4px; background: #0b1220; border-radius: 2px; overflow: hidden; }
     .fill { height: 100%; background: var(--accent); transition: width .1s linear; }
     .done .fill { background: var(--ok); }
     .status { display: flex; justify-content: space-between; font-family: var(--mono); font-size: .68rem; margin-top: .35rem; color: var(--muted); }
-    @keyframes flick { 0%, 100% { background: #1d2a44; } 50% { background: var(--accent); box-shadow: 0 0 4px var(--accent); } }
+    @keyframes flick { 0%, 100% { background: #2b5f7a; } 50% { background: var(--accent); box-shadow: 0 0 4px var(--accent); } }
     @keyframes glow { 50% { filter: brightness(1.5); } }
     @keyframes boot { from { opacity: 0; transform: translateY(8px) scale(.97); } }
   `],
@@ -170,12 +178,23 @@ class QuantumNodeView {
   readonly props = input.required<z.infer<typeof nodeSchema>>();
   protected readonly sim = inject(SimulationService);
   protected readonly cells = Array.from({ length: 36 }, (_, i) => ({
+    i,
     delay: (i * 137) % 1500,
     dur: 500 + ((i * 89) % 900),
   }));
   protected readonly pct = computed(() => this.sim.nodeProgress(this.props().index) * 100);
   protected readonly status = computed(() => this.sim.nodeStatus(this.props().index));
   protected readonly busy = computed(() => this.sim.phase() === 'running');
+  /** Dots light up with progress; each new dot has a 1% chance to come up red (a failed qubit). */
+  protected readonly lit = computed(() => Math.floor((this.pct() / 100) * this.cells.length));
+  protected readonly failed = signal<boolean[]>([]);
+
+  constructor() {
+    effect(() => {
+      const lit = this.lit();
+      this.failed.update((prev) => rollFailures(prev, lit));
+    });
+  }
 }
 
 // ---------- Job log ----------
