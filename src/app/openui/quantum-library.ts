@@ -4,6 +4,7 @@ import { RenderNode, createLibrary, defineComponent } from '@openuidev/angular-l
 import { z } from 'zod/v4';
 import { SimulationService } from '../sim/simulation.service';
 import { rollFailures } from '../sim/qubit-failures';
+import { fakePrivateKey } from '../sim/fake-key';
 
 /*
  * The dashboard's building blocks, defined as an OpenUI component library. The page describes
@@ -86,7 +87,7 @@ class ClusterHeaderView {
   protected readonly stageLabel = computed(() => {
     switch (this.sim.phase()) {
       case 'provisioning': return 'Provisioning theoretical QPUs ...';
-      case 'done': return 'Complete. Private key recovered (redacted).';
+      case 'done': return 'Complete. Private key recovered.';
       case 'error': return 'Run aborted: cluster decohered.';
       default: return this.sim.stage().label + ' ...';
     }
@@ -238,7 +239,7 @@ const revealSchema = z.object({ title: z.string() });
           <div class="usd">about {{ (r.sats / 100000000) * r.usdPrice | number: '1.2-2' }} USD</div>
         }
         <div class="meta">{{ r.sats | number }} sats across {{ r.txCount | number }} transactions</div>
-        <div class="key">private key: <span>████████████████████████████████</span> (redacted)</div>
+        <div class="key"><div class="kl">private key recovered</div><code>{{ key }}</code></div>
       </section>
     } @else if (sim.phase() === 'error') {
       <section class="reveal err">
@@ -259,13 +260,16 @@ const revealSchema = z.object({ title: z.string() });
     .usd { font-size: 1.1rem; }
     .meta { color: var(--muted); font-size: .85rem; margin-top: .3rem; }
     .key { font-family: var(--mono); font-size: .75rem; margin-top: .75rem; color: var(--muted); }
-    .key span { color: #444; letter-spacing: -1px; }
+    .kl { text-transform: uppercase; letter-spacing: .12em; font-size: .65rem; color: var(--ok); margin-bottom: .25rem; }
+    .key code { color: #fca5a5; word-break: break-all; font-size: .85rem; }
     @keyframes pop { from { opacity: 0; transform: scale(.94); } }
   `],
 })
 class BalanceRevealView {
   readonly props = input.required<z.infer<typeof revealSchema>>();
   protected readonly sim = inject(SimulationService);
+  /** Random noise shaped like a key, made once per run. Not derived from the address. */
+  protected readonly key = fakePrivateKey();
 }
 
 export const quantumLibrary = createLibrary({
