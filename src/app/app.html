@@ -1,0 +1,50 @@
+<main class="page">
+  <header class="brand">
+    <div class="logo">⟨ψ⟩</div>
+    <div>
+      <h1>QuantumCrack<span>.btc</span></h1>
+      <p class="tag">24 fault-tolerant QPUs. Half a million physical qubits. One Shor run per wallet.</p>
+    </div>
+  </header>
+
+  <form class="target" (ngSubmit)="start()">
+    <label for="addr">Target Bitcoin address</label>
+    <div class="row">
+      <input
+        id="addr"
+        name="addr"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Copy an address from Mempool Explorer"
+        [ngModel]="address()"
+        (ngModelChange)="address.set($event); invalid.set(false)"
+        [disabled]="busy()"
+      />
+      @if (sim.phase() === 'done' || sim.phase() === 'error') {
+        <button type="button" class="secondary" (click)="reset()">New target</button>
+      } @else {
+        <button type="submit" [disabled]="busy() || !address().trim()">
+          {{ busy() ? 'Cracking…' : 'Start' }}
+        </button>
+      }
+    </div>
+    @if (invalid()) {
+      <p class="hint err">That doesn't look like a Bitcoin address. Try one from mempool.space.</p>
+    } @else {
+      <p class="hint">Grab any address from <a href="https://mempool.space" target="_blank" rel="noopener">mempool.space</a> and paste it here.</p>
+    }
+  </form>
+
+  @if (sim.program(); as program) {
+    <openui-renderer
+      [response]="program"
+      [isStreaming]="sim.phase() === 'provisioning'"
+      [library]="library"
+    />
+  }
+
+  <footer>
+    A parody. The quantum cluster is an animation; the balance is public data from mempool.space.
+    No keys are touched.
+  </footer>
+</main>
